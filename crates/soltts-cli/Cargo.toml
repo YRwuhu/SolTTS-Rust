@@ -1,0 +1,33 @@
+[package]
+name = "soltts-cli"
+description = "Command-line and interactive TTS client for SolTTS"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+rust-version = "1.85"
+
+# Standalone workspace while the crate is being developed; remove this table
+# once the root workspace lists soltts-cli in its members.
+[workspace]
+
+[[bin]]
+name = "sol-cli"
+path = "src/main.rs"
+
+[dependencies]
+soltts-contract = { path = "../soltts-contract" }
+soltts-audio = { path = "../soltts-audio" }
+soltts-runtime = { path = "../soltts-runtime" }
+futures-core = "0.3"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "io-std", "io-util", "sync", "time"] }
+chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
+
+[features]
+default = []
+# Enable the optional CPAL device backend from soltts-audio for local playback.
+# Without this feature, `-s`/`--play` still synthesizes, writes WAV/PCM files and
+# prints a clear diagnostic instead of failing.
+playback = ["soltts-audio/cpal-backend"]
+
+[dev-dependencies]
+async-trait = "0.1"
