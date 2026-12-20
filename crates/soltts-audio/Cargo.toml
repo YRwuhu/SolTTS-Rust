@@ -1,0 +1,26 @@
+[package]
+name = "soltts-audio"
+description = "Audio I/O, streaming, real-time playback, and DSP primitives for SolTTS"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+soltts-contract = { path = "../soltts-contract" }
+futures-core = "0.3"
+tokio = { version = "1", features = ["io-util", "macros", "sync"] }
+tokio-util = { version = "0.7", default-features = false }
+cpal = { version = "0.15", optional = true }
+
+[features]
+default = []
+# Cross-platform real-time output backend (uses WASAPI on Windows, CoreAudio on
+# macOS, ALSA on Linux). Optional so non-desktop/non-Windows builds never fail.
+cpal-backend = ["dep:cpal"]
+# Windows low-latency/WASAPI-oriented alias for the CPAL backend. On non-Windows
+# targets this simply enables the portable CPAL backend.
+wasapi = ["cpal-backend"]
+
+[dev-dependencies]
+tokio = { version = "1", features = ["io-util", "macros", "rt", "sync", "time"] }

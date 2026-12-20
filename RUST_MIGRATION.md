@@ -4,60 +4,42 @@
 
 ## 1. Crate 划分
 
-| Crate | 路径 | 职责 | 当前状态 |
-|---|---|---|---|
-| `soltts-contract` | `crates/soltts-contract/` | 全 workspace 共享的公共契约：`Config`、`Avatar`、`TtsRequest`/`TtsOptions`/`TtsResult`、`AudioFormat`/`AudioChunk`、19 类情绪目录与混合解析、`TtsEngine` trait、`TtsError`/`TtsErrorKind`/`ErrorEnvelope`、`StreamControl`/`CancellationToken`。 | 已完成并带契约测试（配置模板解析、请求校验、情绪别名/混合、错误映射、流式 control 等）。 |
-| `soltts-runtime` | `crates/soltts-runtime/` | V1 ONNX 推理运行时：模型加载与元数据校验、参考音频处理、T2S 编码/自回归解码、VITS 声码器、整句与流式合成、情绪 τ 注入与混合、文本前端适配、音色/参考切换、GPU provider 回退诊断。实现 `soltts_contract::TtsEngine`。 | **迁移中**：crate 骨架与部分模块正在落地（`Cargo.toml` 声明 `ort` 动态加载、`ggml`/`coreml`/`directml` feature），推理/引擎公共入口（`V1TtsEngine`）及其验证以该 crate 最终代码和 README 为准。本仓库同时存在未迁移的 .NET 推理实现（`SolTTS.Core/Core/InferenceEngineV1.cs`、`TtsEngineV1.cs`、`TtsEnginePool.cs`）；不得声称 Rust 运行时已完成或与 .NET 逐项等价。 |
-| `soltts-frontend` | `crates/soltts-frontend/` | 文本规范化、中/英/日/混读 G2P（Jieba、OpenJTalk、CMU 词典、神经 G2P 等）、BERT/Roberta tokenizer 与特征提取。 | 已提交实现（含 G2P/符号表/文本规范化/BERT tokenizer 与测试）；runtime 是否已完全接入其公共特征接口以 runtime 代码为准，未接入部分由 runtime 内部适配层承担。 |
-| `soltts-audio` | `crates/soltts-audio/` | WAV 读写（PCM8/16/24/32 与 float32/64，支持 `WAVE_FORMAT_EXTENSIBLE`）、采样格式转换、单声道/多声道处理、`f32le`/`i16le` 编码、流式可取消写入、DSP（高通滤波、crossfade/fade、重采样、`AudioPipeline`）、SPSC ring buffer、实时播放抽象（`AudioPlayer`/`NullPlayer`/`MemoryPlayer`，可选 `cpal-backend`/`wasapi` feature）。 | 已实现并带测试（crate 文件在树中，尚未加入根 workspace）；设备播放后端是可选 feature，默认不编译，非 Windows 构建不会因它失败。 |
-| `soltts-cli` | `crates/soltts-cli/` | 兼容旧 `SolTTS.CLI/Program.cs` 的命令行客户端：参数解析、配置发现与覆盖、单次合成写 WAV/PCM、流式播放并保存、交互模式、Ctrl+C 取消、退出码与诊断。仅使用 `soltts-contract`、`soltts-runtime` 与 `soltts-audio` 的公共接口。 | 本次完成（详见下文兼容表）。依赖 `soltts-runtime` 公共引擎。 |
-| `soltts-server` | `crates/soltts-server/` | 兼容现有 `/api/tts` HTTP API 与 WebUI 静态资源托管的异步服务。 | 迁移中（当前未链接推理运行时，默认工厂会在合成请求上返回明确错误直到注入 runtime 引擎）；WebUI 前端文件仍复用 `SolTTS.Web/wwwroot`，模型转换等端点是否已迁移以其代码/报告为准。 |
+| Crate | 路径 | 职责与状态 |
+|---|---|---|
+| `soltts-contract` | `crates/soltts-contract/` | 共享配置、请求/结果、音频、情绪、`TtsEngine`、`TtsError` 与流式 control 契约；契约测试通过。 |
+| `soltts-frontend` | `crates/soltts-frontend/` | 文本规范化、中/英/日 G2P、tokenizer 与 BERT 特征；legacy behavior 测试通过。 |
+| `soltts-audio` | `crates/soltts-audio/` | WAV、PCM、DSP、流式写入、ring buffer 与可选播放后端；测试通过。 |
+| `soltts-runtime` | `crates/soltts-runtime/` | V1 ONNX CPU/GPU 推理、整句/流式合成、前端适配和情绪 blend；本机权重下 CPU 合成及流式 e2e 测试通过。 |
+| `soltts-server` | `crates/soltts-server/` | `/api/tts` HTTP API、现有 WebUI 托管、配置/音色/情绪接口；默认工厂已连接真实 `V1TtsEngine`。converter 仍调用 Python 工具。 |
+| `soltts-cli` | `crates/soltts-cli/` | CLI 与交互式合成，经公共 runtime trait 调用模型并写 WAV/PCM；测试通过。 |
 
-旧的 .NET 工程（`SolTTS.Core`、`SolTTS.CLI`、`SolTTS.Web`、`SolTTS.Tests`）仍在仓库中，是当前可运行的参考实现；在 Rust 侧未逐项验证前，不应删除或替换旧工程。
-
-### 关于 workspace 成员
-
-仓库根 `Cargo.toml` 当前只声明了 `crates/soltts-contract` 为 workspace member（且明确排除了 `native/sol_audio`）。各新 crate 在迁移期间可能自带 `[workspace]` 表以便独立开发和测试。整合时应由维护者把需要的 crate 加入根 `Cargo.toml` 的 `members` 并移除子 crate 中的 `[workspace]` 表；本 CLI crate 不修改根 manifest。
+根 Cargo workspace 包含以上六个 crate；`native/sol_audio` 保持独立 cdylib。旧 .NET 工程（`SolTTS.Core`、`SolTTS.CLI`、`SolTTS.Web`、`SolTTS.Tests`）继续保留，Rust 迁移仍在进行，不宣称与 .NET 全面等价。
 
 ## 2. 构建命令
 
-工具链由根 `rust-toolchain.toml` 固定为 nightly，组件包含 `rustfmt` 与 `clippy`。首次构建需要可用的 crates 缓存或网络（`soltts-audio` 的 `cpal` 为可选依赖；`soltts-runtime` 的依赖以该 crate 的 manifest 为准）。
-
-当前仓库根 `Cargo.toml` 的 `members` 只包含 `crates/soltts-contract`，而各迁移中的 crate（`soltts-audio`、`soltts-runtime`、`soltts-frontend`、`soltts-cli`、`soltts-server`）各自带有独立 `[workspace]` 表。因此：
-
-- 在根目录直接执行 `cargo check --workspace` 只会检查 `soltts-contract`；要检查全部 crate，需要维护者先把它们加入根 `members` 并删除子 crate 的 `[workspace]` 表（或使用一个显式列出所有成员的临时/整合 workspace）。
-- 集成后的标准命令：
+工具链由根 `rust-toolchain.toml` 指定为 nightly，workspace 的 `rust-version` 为 1.92。仓库根目录运行：
 
 ```bash
-cargo check --workspace --all-targets
+cargo fmt --all -- --check
+cargo check --workspace
 cargo test --workspace
-cargo build --release -p soltts-cli
+cargo build --release --workspace
 ```
 
-- 在当前迁移状态下，`soltts-cli` 可在列出 `soltts-contract`、`soltts-audio`、`soltts-runtime`、`soltts-cli` 的隔离 workspace 中验证：
+运行 Rust server 和 CLI：
 
 ```bash
-cargo fmt -p soltts-cli -- --check
-cargo check -p soltts-cli
-cargo test -p soltts-cli
-cargo clippy -p soltts-cli --all-targets -- -D warnings
-
-# 启用本地设备播放后端（CPAL：Windows WASAPI 共享模式 / macOS CoreAudio / Linux ALSA）
-cargo build --release -p soltts-cli --features playback
+cargo run --release -p soltts-server -- --config config.yaml
+cargo run --release -p soltts-cli -- --config config.yaml -O out.wav -- "今天天气真好。"
 ```
 
-注意：`soltts-runtime` 的 `rust-version = "1.92"` 高于根 `[workspace.package]` 的 `rust-version = "1.85"`，且使用 `ort` 等较重依赖；整合时需统一工具链/版本约束并由维护者确认。
+启用可选 CPAL 播放后端：
 
-`soltts-cli` 当前使用 `rust-version = "1.85"`、edition 2021，依赖 `soltts-contract`、`soltts-audio`、`soltts-runtime`、`futures-core`、`tokio`（rt-multi-thread/macros/io-std/io-util/sync/time）、`chrono`。
+```bash
+cargo run --release -p soltts-cli --features playback -- -s -- "今天天气真好。"
+```
 
-`soltts-cli` 的 feature：
-
-| Feature | 作用 |
-|---|---|
-| `default`（空） | 不编译设备播放后端；`-s` 与 `--play` 仍会合成并写 WAV/PCM，只给出“播放不可用”的清晰诊断。 |
-| `playback` | 打开 `soltts-audio/cpal-backend`，启用 CPAL 设备输出。 |
-
-其他 crate 的独立构建方式见各自 `Cargo.toml` 与 `README.md`。`native/sol_audio` 是独立的 cdylib，不属于根 workspace，构建命令为 `cd native/sol_audio && cargo build --release`（见 `native/sol_audio/README.md`）。
+Rust runtime 需要 `resources/` 中的 V1 ONNX 权重和共享资源。它们不纳入 Git；没有这些文件时真实 server 工厂会在启动阶段返回模型加载错误。模型转换器、Python 转换脚本、实验/基准工具以及独立的 `native/sol_audio` 尚未迁移到 workspace；后者仍可在自身目录单独构建。
 
 ## 3. 运行配置
 
@@ -103,7 +85,8 @@ resources/
 │       ├── vits.onnx
 │       ├── t2s_first_stage_decoder_kvlayout.onnx   # 可选，UseNativeKvLayout
 │       ├── t2s_stage_decoder_kvlayout.onnx         # 可选
-│       ├── t2s_stage_decoder_loop.onnx             # 可选，UseStageDecoderLoopModel
+│       ├── t2s_stage_decoder_loop.onnx             # 可选，flat loop fallback
+│       ├── t2s_stage_decoder_loop_kvlayout.onnx    # 可选，native-KV loop（优先）
 │       └── t2s_stage_decoder_qkv.onnx              # 可选，UseFusedQkvDecoder
 ├── avatars/
 │   └── <avatar_id>/references/*.wav                # 参考音频
@@ -183,7 +166,10 @@ resources/
 
 ## 7. 验证状态与已知边界
 
-- `soltts-cli` 的纯 Rust 部分（参数解析、配置加载/校验、输出路径规则、WAV/裸 PCM 写入、DSP/ring/playback 抽象）可独立编译与测试；`src/engine.rs` 是唯一依赖 `soltts-runtime` 公共入口（`soltts_runtime::V1TtsEngine::new()`）的适配层。
-- `soltts-cli` 在 `soltts-runtime` 尚处占位/迁移期间，使用实现同一 `soltts_contract::TtsEngine` 契约的隔离验证替身完成了参数/交互/写文件/裸 PCM 流程验证；**这不等于真实模型推理已验证**。端到端语音合成依赖 `soltts-runtime` 的模型加载与资源文件，模型权重不在 Git 中；**未完成真实模型端到端验证前，不应声称推理链或全部 .NET 行为已在 Rust 中验证通过**。
-- 若 `soltts-runtime` 的部分能力（例如 GPU provider、某些前端后端）尚未实现或仅部分实现，CLI 会原样传递 `TtsError` 并以非零退出码报告，不会伪造成功。
-- `soltts-cli` 的默认构建在缺少本地音频设备或未启用 `playback` feature 时仍支持写 WAV/PCM（包括 `-o -` 的裸 `f32le` stdout），这是与旧 CLI 行为一致且更稳健的降级路径。
+- Rust workspace 的 contract、frontend、audio、runtime、server 与 CLI 已统一构建；旧 .NET 工程保留。
+- 本次工作树包含 `resources/models_v1/atri`、HuBERT、speaker encoder、RoBERTa、G2P 和参考音频等本地资源（Git 未跟踪）。`cargo test -p soltts-runtime --test e2e_local -- --nocapture` 在 CPU 下实测整句与流式输出，包含末尾 6,400 个零样本；`UseStageDecoderLoopModel` 已覆盖真实的 rank-0 `loop_max_steps`/`loop_cond_init` 输入。
+- Rust server 真实工厂启动后，HTTP 冒烟验证得到：`/` 返回 200 和 WebUI HTML；`POST /api/tts/predict` 返回 200、`audio/wav`、RIFF 数据；`GET /api/tts/predict-stream` 返回 200、`audio/pcm`、32,000 Hz、f32le 数据。workspace 测试也覆盖 32 kHz mono f32le、WAV、错误状态、serde/config 和 emotion blend。
+- 缺少本地模型权重时，runtime e2e 测试会跳过真实推理，server 默认工厂也无法启动；该情况不是成功的端到端验证。
+- 模型转换、部分 GPU/provider 组合、全部平台行为和 .NET 逐项兼容仍未全部验证。
+- Rust 性能实测（Ryzen 5 5500、RX 5500 XT、ORT 1.30 + ggml 0.2.0）：同一句 `你好。` 在 warm-up 后，per-token CPU 解码约 1.45–1.57 秒，loop decoder CPU 约 0.72–0.85 秒；loop + Vulkan vocoder 约 0.59–1.0 秒。不同采样的 token 数不同，结果不是逐样本一致的同音频基准；没有测到 100 倍提升，不宣称该数字。
+- 整合包由 `.\pack-rust.ps1` 生成，输出 `releases/SolTTS-Rust-20261220`。包内 ATRI 只是可替换的测试音色；模型转换和 Python 转换环境仍不在包内。

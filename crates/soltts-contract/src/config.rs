@@ -143,7 +143,7 @@ impl Default for Config {
             use_bert_cache: true,
             use_bert_no_loop_model: false,
             use_bert_ggml: false,
-            use_stage_decoder_loop_model: false,
+            use_stage_decoder_loop_model: true,
             use_fused_qkv_decoder: false,
             use_native_kv_layout: true,
             use_coreml: false,

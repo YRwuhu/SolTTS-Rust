@@ -1,14 +1,10 @@
 [package]
 name = "soltts-frontend"
 description = "Text normalization, multilingual G2P, and BERT/Roberta frontend for SolTTS"
-version = "0.1.0"
-edition = "2021"
-license = "MIT"
-rust-version = "1.85"
-
-# Standalone workspace so this crate can be developed and tested without
-# modifying the repository root manifest while it is being migrated.
-[workspace]
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
 
 [dependencies]
 soltts-contract = { path = "../soltts-contract" }

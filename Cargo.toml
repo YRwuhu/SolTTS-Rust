@@ -1,6 +1,13 @@
 [workspace]
 resolver = "2"
-members = ["crates/soltts-contract"]
+members = [
+    "crates/soltts-contract",
+    "crates/soltts-frontend",
+    "crates/soltts-audio",
+    "crates/soltts-runtime",
+    "crates/soltts-server",
+    "crates/soltts-cli",
+]
 # native/sol_audio is a standalone cdylib with its own Cargo.lock/target and is
 # intentionally not part of this workspace.
 exclude = ["native/sol_audio"]
@@ -9,7 +16,7 @@ exclude = ["native/sol_audio"]
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
-rust-version = "1.85"
+rust-version = "1.92"
 
 [workspace.dependencies]
 async-trait = "0.1"

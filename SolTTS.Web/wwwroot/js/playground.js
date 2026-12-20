@@ -209,6 +209,11 @@ const Playground = {
         const params = this.getParams();
         if (!params.text) return App.showToast(t('Enter text to synthesize'), 'error');
 
+        if (this.standardAudio) {
+            this.standardAudio.pause();
+            this.standardAudio.currentTime = 0;
+            this.standardAudio = null;
+        }
         document.getElementById('pg-play-btn').disabled = true;
         document.getElementById('playing-status').style.display = 'block';
         document.getElementById('synth-perf-panel').style.display = 'none';
@@ -228,7 +233,13 @@ const Playground = {
 
             const blob = await resp.blob();
             const url = URL.createObjectURL(blob);
-            new Audio(url).play();
+            const audio = new Audio(url);
+            this.standardAudio = audio;
+            audio.onended = () => {
+                URL.revokeObjectURL(url);
+                if (this.standardAudio === audio) this.standardAudio = null;
+            };
+            await audio.play();
 
             // Download link
             const ts = new Date().toTimeString().slice(0, 8).replace(/:/g, '');
@@ -244,9 +255,14 @@ const Playground = {
     },
 
     async playStream() {
+        const requestController = new AbortController();
         const params = this.getParams();
         if (!params.text) return App.showToast(t('Enter text to synthesize'), 'error');
 
+        if (this.streamAbortController) this.streamAbortController.abort();
+        this.streamAbortController = requestController;
+        if (this.audioContext) await this.audioContext.close();
+        this.audioContext = null;
         document.getElementById('pg-play-btn').disabled = true;
         document.getElementById('playing-status').style.display = 'block';
         document.getElementById('playing-status').textContent = t('Initializing streaming audio...');
@@ -263,7 +279,9 @@ const Playground = {
             }
 
             const startTime = performance.now();
-            const response = await fetch('/api/tts/predict-stream?' + query.toString());
+            const response = await fetch('/api/tts/predict-stream?' + query.toString(), {
+                signal: requestController.signal
+            });
             if (!response.ok) throw new Error(await this.readError(response, t('Streaming request failed')));
 
             // Read the actual sample rate from the response headers to avoid pitch artifacts from hardcoding
@@ -383,6 +401,9 @@ const Playground = {
             App.showToast(t('Streaming synthesis complete'));
         } catch (e) { App.showToast(t('Streaming error: {message}', { message: e.message }), 'error'); }
         finally {
+            if (this.streamAbortController === requestController) {
+                this.streamAbortController = null;
+            }
             document.getElementById('pg-play-btn').disabled = false;
             document.getElementById('playing-status').style.display = 'none';
             document.getElementById('playing-status').textContent = t('Processing audio stream...');
@@ -392,17 +413,32 @@ const Playground = {
     updateMetrics(resp, fbl) {
         const rtf = resp.headers.get('X-RTF');
         const totalTime = resp.headers.get('X-Synthesis-Time');
+        const requestTime = resp.headers.get('X-Request-Time');
         const tokenCount = resp.headers.get('X-Token-Count');
+        const cacheState = resp.headers.get('X-Synthesis-Cache');
 
         // Standard mode labels
         document.getElementById('perf-fbl-label').textContent = t('Generation Time');
         document.getElementById('perf-fbl-unit').textContent = t('ms');
         document.getElementById('perf-speed-unit').textContent = t('tokens/s');
-        document.getElementById('perf-fbl').textContent = Math.round(fbl);
+        document.getElementById('perf-fbl').textContent = Math.round(totalTime ? parseFloat(totalTime) : fbl);
+        document.getElementById('perf-fbl-label').textContent = t('Generation Time');
         document.getElementById('perf-gaps').textContent = '--';
         if (rtf) document.getElementById('perf-rtf').textContent = rtf;
         
-        if (tokenCount && totalTime) {
+        if (cacheState === 'HIT') {
+            // Never report replay latency as decoder throughput. Show the
+            // original model generation rate and make the cache hit explicit.
+            document.getElementById('perf-speed-unit').textContent = t('tokens/s (cached)');
+            if (tokenCount && totalTime) {
+                const speed = (parseInt(tokenCount) / (parseFloat(totalTime) / 1000.0)).toFixed(1);
+                document.getElementById('perf-speed').textContent = speed;
+            }
+            if (requestTime) {
+                document.getElementById('playing-status').textContent =
+                    t('Result cache hit: replayed in {ms} ms', { ms: Math.round(parseFloat(requestTime)) });
+            }
+        } else if (tokenCount && totalTime) {
             const speed = (parseInt(tokenCount) / (parseFloat(totalTime) / 1000.0)).toFixed(1);
             document.getElementById('perf-speed').textContent = speed;
         } else if (rtf) {

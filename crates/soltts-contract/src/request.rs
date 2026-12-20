@@ -390,6 +390,15 @@ pub struct TtsResult {
     /// Format of [`Self::audio`]. Defaults to 32 kHz mono f32le.
     #[serde(default)]
     pub audio_format: AudioFormat,
+    /// Whether this result was returned from an in-process result cache.
+    /// A cache hit is an audio replay, not a new decoder run, so callers must
+    /// not report its wall time as model token throughput.
+    #[serde(default)]
+    pub cached: bool,
+    /// Wall time of the original model generation that produced this result,
+    /// in milliseconds. Zero means unknown/not measured.
+    #[serde(default)]
+    pub generation_time_ms: f64,
 }
 
 impl Default for TtsResult {
@@ -398,6 +407,8 @@ impl Default for TtsResult {
             audio: Vec::new(),
             token_count: 0,
             audio_format: AudioFormat::DEFAULT,
+            cached: false,
+            generation_time_ms: 0.0,
         }
     }
 }
@@ -409,6 +420,8 @@ impl TtsResult {
             audio,
             token_count,
             audio_format: AudioFormat::DEFAULT,
+            cached: false,
+            generation_time_ms: 0.0,
         }
     }
 
@@ -418,7 +431,16 @@ impl TtsResult {
             audio,
             token_count,
             audio_format,
+            cached: false,
+            generation_time_ms: 0.0,
         }
+    }
+
+    /// Attach cache provenance and the original generation duration.
+    pub fn with_cache_provenance(mut self, cached: bool, generation_time_ms: f64) -> Self {
+        self.cached = cached;
+        self.generation_time_ms = generation_time_ms.max(0.0);
+        self
     }
 
     pub fn is_empty(&self) -> bool {

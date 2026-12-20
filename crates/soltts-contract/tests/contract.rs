@@ -61,7 +61,7 @@ fn config_template_yaml_parses_and_matches_defaults() {
     assert!(config.use_bert_cache);
     assert!(!config.use_bert_no_loop_model);
     assert!(!config.use_bert_ggml);
-    assert!(!config.use_stage_decoder_loop_model);
+    assert!(config.use_stage_decoder_loop_model);
     assert!(!config.use_fused_qkv_decoder);
     assert!(config.use_native_kv_layout);
     assert!(!config.use_coreml);

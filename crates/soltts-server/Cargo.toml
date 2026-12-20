@@ -1,0 +1,31 @@
+[package]
+name = "soltts-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Async Rust HTTP server for the SolTTS API and WebUI"
+
+[dependencies]
+soltts-contract = { path = "../soltts-contract" }
+soltts-audio = { path = "../soltts-audio" }
+soltts-runtime = { path = "../soltts-runtime" }
+axum = { version = "0.8", features = ["http1", "json", "query", "tokio"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "process", "fs", "io-util", "sync", "time"] }
+tower-http = { version = "0.6", features = ["fs"] }
+futures-util = "0.3"
+futures-core = "0.3"
+async-stream = "0.3"
+bytes = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+async-trait = "0.1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt", "json"] }
+uuid = { version = "1", features = ["v4"] }
+chrono = { version = "0.4", default-features = false, features = ["std", "clock", "serde"] }
+form_urlencoded = "1"
+
+[dev-dependencies]
+reqwest = { version = "0.12", default-features = false, features = ["stream", "json"] }
+tempfile = "3"

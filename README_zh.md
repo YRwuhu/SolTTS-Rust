@@ -2,7 +2,7 @@
 
 [English](README.md) | 简体中文
 
-SolTTS 是一个基于 ONNX Runtime 和 .NET 10 的本地语音合成（TTS）引擎，运行转换后的 GPT-SoVITS v2ProPlus ONNX 模型，推理阶段不依赖 Python 环境。项目提供 WebUI、HTTP API、命令行工具和可嵌入的 C# SDK。
+SolTTS 是一个本地语音合成（TTS）引擎，现有 .NET 10 实现之外也已集成 Rust workspace。两者均可直接运行转换后的 GPT-SoVITS v2ProPlus ONNX 模型，推理阶段不依赖 Python。Rust workspace 包含推理 runtime、HTTP server、CLI、公共契约、多语种前端和音频支持；.NET SDK 与应用仍保留作为兼容参考。
 
 ## 功能特性
 
@@ -31,6 +31,8 @@ SolTTS 是一个基于 ONNX Runtime 和 .NET 10 的本地语音合成（TTS）�
 3. 浏览器访问 <http://localhost:5000> 使用 WebUI，交互式 API 文档位于 <http://localhost:5000/scalar>。
 
 ### 命令行（CLI）
+
+Rust CLI 可按下方“从源码构建”中的命令构建和运行。
 
 ```bash
 # 合成并保存为 WAV 文件
@@ -85,6 +87,7 @@ curl http://localhost:5000/api/tts/emotions
 | `DefaultAvatarId` | `atri` | 请求未指定 `avatarId` 时使用的默认音色 |
 | `UseVocoderGgml` | `true` | 通过 `onnxruntime_ggml` 将 `vits.onnx` 放到 GPU 运行，不可用时自动回退 CPU |
 | `UseNativeKvLayout` | `true` | 优先加载原生 KV 布局解码器（`*_kvlayout.onnx`） |
+| `UseStageDecoderLoopModel` | `true` | 优先使用 loop 融合解码器，减少逐 token 的 ONNX 调度；模型缺失时会回退 |
 | `ParallelSentenceDegree` | `3` | 非流式多句合成的最大并行解码句数（设为 `1` 关闭） |
 | `VocoderRetriggerFactor` | `4.0` | 流式声码器重触发阈值增长因子（`1.2`–`4.0`），越高越能减少重复计算 |
 | `UseEmotionControl` | `true` | 启用情感向量注入（配合 `EmotionVectorPath`、`EmotionAlpha`、`UseEmotionProsodyPresets`） |
@@ -95,7 +98,39 @@ curl http://localhost:5000/api/tts/emotions
 
 ## 从源码构建
 
-需要 [.NET 10 SDK](https://dotnet.microsoft.com/download)。
+Rust workspace 使用 `rust-toolchain.toml` 指定的 nightly 工具链（Rust 1.92 或更新版本）。在仓库根目录构建并验证全部六个 crate：
+
+```bash
+cargo fmt --all -- --check
+cargo check --workspace
+cargo test --workspace
+cargo build --release --workspace
+```
+
+从仓库根目录运行 Rust server 和 CLI：
+
+```bash
+cargo run --release -p soltts-server -- --config config.yaml
+cargo run --release -p soltts-cli -- --config config.yaml -O out.wav -- "今天天气真好。"
+```
+
+server 在能找到 `SolTTS.Web/wwwroot` 时会托管现有 WebUI。Rust runtime 需要 `resources/` 下的 V1 ONNX 模型和共享资源；这些大文件未纳入 Git。本次迁移验证所在的工作树包含本地模型，因此 CPU 合成和流式测试实际运行了；缺少这些资源的 checkout 无法加载 runtime。
+
+在包含本地模型和 ONNX Runtime DLL 的 Windows x64 工作树中，可运行 `.\pack-rust.ps1` 生成独立的 `releases/SolTTS-Rust-20261220/` 整合目录，其中包含一键启动脚本和现有 WebUI。包内音色是测试资源，整合包本身不绑定具体音色。
+
+Rust 解码器会优先使用 `t2s_stage_decoder_loop_kvlayout.onnx`。若已有 native-KV 解码器，可用以下命令重新生成：
+
+```bash
+python tools/converter/stage_decoder_loop.py --input resources/models_v1/<voice>/t2s_stage_decoder_kvlayout.onnx --output resources/models_v1/<voice>/t2s_stage_decoder_loop_kvlayout.onnx
+```
+
+如需启用本地音频播放后端：
+
+```bash
+cargo run --release -p soltts-cli --features playback -- -s -- "今天天气真好。"
+```
+
+Rust HTTP converter 接口仍调用现有 Python 转换工具；模型转换及相关 Python/.NET 探针工具尚未迁移。.NET 构建仍受支持：
 
 ```bash
 dotnet build SolTTS.sln -c Release
@@ -116,6 +151,7 @@ dotnet build SolTTS.sln -c Release
 - **GPU 声码器插件**：Windows 构建默认携带 `SolTTS.Core/third_party/onnxruntime_ggml.dll`；Linux/macOS 下载方式和环境变量配置见 [SolTTS.Core/third_party/README.md](SolTTS.Core/third_party/README.md)。
 - **可选 Rust 音频库**：如需开启 `UseNativeAudio: true`，需先用 Cargo 编译 `native/sol_audio`，见 [native/sol_audio/README.md](native/sol_audio/README.md)。
 - **Docker**：根目录提供多阶段构建的 `Dockerfile`（构建上下文需包含 `resources-minimal/`，默认暴露 `5000` 端口）。
+- **迁移状态**：Rust 推理、CLI 和 server 已接入 Cargo workspace。.NET 实现继续保留，兼容工作仍在进行；模型转换以及研究/基准工具尚未迁移到 Rust。
 
 ## 性能数据
 
@@ -123,20 +159,23 @@ dotnet build SolTTS.sln -c Release
 
 | 场景 | 中位数耗时 |
 |---|---|
-| 单条短句（约 4 秒音频） | ~2.0 s |
+| 单条短句（约 4 秒音频，.NET 基线） | ~2.0 s |
 | 三句连续文本（非流式） | ~2.4 s |
 | 流式首包出声延迟（TTFB） | ~0.55–0.59 s |
 | 冷启动模型加载 | ~7 s |
 
 完整的优化记录、解码器瓶颈分析与对照实验见 [docs/PERFORMANCE.md](docs/PERFORMANCE.md) 和 [docs/DECODER_BASELINE.md](docs/DECODER_BASELINE.md)。
 
+Rust runtime 在这台机器上 warm-up 后的短句实测：loop 解码器把 CPU 合成从约 1.5 秒降到 0.7–0.9 秒；再启用 Vulkan 声码器后，loop 配置约 0.6–1.0 秒。各组是独立随机采样，不是固定输入的逐位音频对照。
+
 ## 目录结构
 
 ```text
-SolTTS.Core/          V1 推理引擎、G2P/BERT 前端、情感控制与 C# SDK
-SolTTS.Web/           ASP.NET Core 服务端、Scalar OpenAPI 文档与 WebUI 前端
-SolTTS.CLI/           命令行与交互式合成客户端
+SolTTS.Core/          .NET V1 推理引擎、G2P/BERT 前端、情感控制与 SDK
+SolTTS.Web/           .NET 服务端和两个 server 共用的 WebUI 静态文件
+SolTTS.CLI/           .NET 命令行与交互式合成客户端
 SolTTS.Tests/         单元测试（G2P、变调、情感控制、Native Audio）
+crates/               已集成 Rust workspace：契约、前端、音频、runtime、server、CLI
 native/sol_audio/     可选 Rust 动态库，提供实时音频环形缓冲与 DSP 原语
 tools/                模型转换脚本、情感向量提取工具与性能基准工具
 docs/                 技术文档与性能/实验报告

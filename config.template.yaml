@@ -62,11 +62,17 @@ UseBertNoLoopModel: false
 # returns "claiming nothing" (22 Gelu nodes unsupported); the whole graph still runs on CPU with extra plugin overhead,
 # making end-to-end about 1.7× slower (294 -> 489 ms). Disabled by default; enable only to re-evaluate after upgrading the plugin.
 UseBertGgml: false
-# UseStageDecoderLoopModel: experimental; use the Loop-fused decoder model (t2s_stage_decoder_loop.onnx).
+# UseStageDecoderLoopModel: use the Loop-fused decoder model
+# (t2s_stage_decoder_loop_kvlayout.onnx when UseNativeKvLayout is true;
+# t2s_stage_decoder_loop.onnx is the flat fallback).
+# It binds scalar loop controls and reduces per-token ONNX dispatch; CPU
+# single-sentence synthesis measured ~2x faster in the Rust runtime. If the
+# loop model is absent, the runtime reports a diagnostic and uses the
+# per-token decoder.
 # Merges ~95 per-token Run calls into a single in-graph loop. Measured (30 steps on this machine): 1.02×/0.98×,
 # i.e., no gain beyond noise — the bottleneck is weight bandwidth in the 24-layer Transformer, not Run overhead.
 # Kept as a validation baseline for future in-graph optimizations. Falls back automatically if the model is missing. Default false.
-UseStageDecoderLoopModel: false
+UseStageDecoderLoopModel: true
 # UseFusedQkvDecoder: use the QKV-Split fused decoder (t2s_stage_decoder_qkv.onnx).
 # The stock graph slices Q/K/V with three separate Slice ops per layer; the fused variant
 # uses one Split (bit-identical: 51/51 outputs diff = 0 with sampling frozen).

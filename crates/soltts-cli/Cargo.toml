@@ -1,15 +1,13 @@
 [package]
 name = "soltts-cli"
 description = "Command-line and interactive TTS client for SolTTS"
-version = "0.1.0"
-edition = "2021"
-license = "MIT"
-rust-version = "1.85"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
 
 # Standalone workspace while the crate is being developed; remove this table
 # once the root workspace lists soltts-cli in its members.
-[workspace]
-
 [[bin]]
 name = "sol-cli"
 path = "src/main.rs"

@@ -47,6 +47,8 @@ const I18N = {
         'Hz': 'Hz',
         'ms': '毫秒',
         'tokens/s': 'tokens/s',
+        'tokens/s (cached)': 'tokens/s（缓存）',
+        'Result cache hit: replayed in {ms} ms': '结果缓存命中：{ms} ms 内完成回放',
 
         // ---- Dashboard ----
         'Real-time runtime status and engine resource overview': '实时运行状态与引擎资源概览',

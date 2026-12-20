@@ -1,0 +1,32 @@
+[package]
+name = "soltts-runtime"
+description = "Rust GPT-SoVITS v2ProPlus V1 inference runtime (ONNX Runtime bindings) for SolTTS"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[features]
+default = ["ggml"]
+# Optional GPU execution providers. Built-in ORT EPs are feature-gated by ort.
+# Plugin EP (onnxruntime-ggml) is compiled and selected by config/env.
+ggml = []
+coreml = ["ort/coreml"]
+directml = ["ort/directml"]
+
+[dependencies]
+soltts-contract = { path = "../soltts-contract" }
+soltts-frontend = { path = "../soltts-frontend" }
+async-trait = "0.1"
+futures-core = "0.3"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+tokio = { version = "1", features = ["rt"] }
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "half", "load-dynamic", "api-30"] }
+half = "2.7"
+libloading = "0.8"
+unicode_categories = "0.1"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }
+futures-util = "0.3"

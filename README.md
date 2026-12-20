@@ -2,7 +2,7 @@
 
 English | [简体中文](README_zh.md)
 
-SolTTS is a self-hosted text-to-speech engine built on ONNX Runtime and .NET 10. It runs converted GPT-SoVITS v2ProPlus ONNX models natively with no Python runtime dependency, and ships with a WebUI, HTTP API, CLI, and embeddable C# SDK.
+SolTTS is a self-hosted text-to-speech engine with a .NET 10 implementation and an integrated Rust workspace. Both run converted GPT-SoVITS v2ProPlus ONNX models natively with no Python runtime dependency. The Rust workspace includes the inference runtime, HTTP server, CLI, shared contracts, multilingual frontend, and audio support; the existing .NET SDK and applications remain available as the compatibility reference.
 
 ## Capabilities
 
@@ -17,7 +17,7 @@ SolTTS is a self-hosted text-to-speech engine built on ONNX Runtime and .NET 10.
 
 ## Quick Start
 
-### Windows (Pre-built Release)
+### Windows (.NET Release)
 
 Pre-built self-contained packages are available on the [Releases](https://github.com/YRwuhu/SolTTS/releases) page. No .NET runtime installation is required.
 
@@ -31,6 +31,8 @@ Pre-built self-contained packages are available on the [Releases](https://github
 3. Open the WebUI at <http://localhost:5000> (interactive API docs are available at <http://localhost:5000/scalar>).
 
 ### CLI
+
+The Rust CLI can be built from the repository root with the commands in [Building from Source](#building-from-source).
 
 ```bash
 # Synthesize to a WAV file
@@ -85,6 +87,7 @@ Commonly adjusted options:
 | `DefaultAvatarId` | `atri` | Default voice ID used when requests omit `avatarId`. |
 | `UseVocoderGgml` | `true` | Offload `vits.onnx` to Vulkan/Metal via `onnxruntime_ggml`. Falls back to CPU if unavailable. |
 | `UseNativeKvLayout` | `true` | Use pre-converted native-KV decoders (`*_kvlayout.onnx`) when present. |
+| `UseStageDecoderLoopModel` | `true` | Use the loop-fused decoder when present. It reduces per-token ONNX dispatch; the runtime falls back if the graph is absent. |
 | `ParallelSentenceDegree` | `3` | Max sentences decoded concurrently for non-streaming requests (`1` disables). |
 | `VocoderRetriggerFactor` | `4.0` | Streaming vocoder retrigger growth factor (`1.2`–`4.0`). Higher values reduce redundant vocoder calls. |
 | `UseEmotionControl` | `true` | Enable emotion vector injection (`EmotionVectorPath`, `EmotionAlpha`, `UseEmotionProsodyPresets`). |
@@ -95,7 +98,39 @@ See [`config.template.yaml`](config.template.yaml) for the complete reference.
 
 ## Building from Source
 
-Requires the [.NET 10 SDK](https://dotnet.microsoft.com/download).
+The Rust workspace uses the nightly toolchain in `rust-toolchain.toml` (Rust 1.92 or newer). Build and verify all six crates with:
+
+```bash
+cargo fmt --all -- --check
+cargo check --workspace
+cargo test --workspace
+cargo build --release --workspace
+```
+
+Run the Rust server and CLI from the repository root:
+
+```bash
+cargo run --release -p soltts-server -- --config config.yaml
+cargo run --release -p soltts-cli -- --config config.yaml -O out.wav -- "今天天气真好。"
+```
+
+The server hosts the existing `SolTTS.Web/wwwroot` assets when it can locate that directory. The Rust runtime needs the V1 ONNX models and shared resources under `resources/`; those large files are not tracked in Git. The checkout used for the migration verification had local model files, so CPU synthesis and streaming tests ran against those resources. A checkout without them cannot load the runtime.
+
+To build a Windows x64 bundle from a checkout that has the local models and ONNX Runtime DLLs, run `.\pack-rust.ps1`. It creates a separate `releases/SolTTS-Rust-20261220/` folder with a one-click launcher and the existing WebUI. The included voice is a test asset; the bundle itself is voice agnostic.
+
+The Rust decoder prefers `t2s_stage_decoder_loop_kvlayout.onnx` when it is present. To regenerate it from an existing native-KV decoder:
+
+```bash
+python tools/converter/stage_decoder_loop.py --input resources/models_v1/<voice>/t2s_stage_decoder_kvlayout.onnx --output resources/models_v1/<voice>/t2s_stage_decoder_loop_kvlayout.onnx
+```
+
+For optional local playback, enable the audio device backend:
+
+```bash
+cargo run --release -p soltts-cli --features playback -- -s -- "今天天气真好。"
+```
+
+The Rust HTTP converter endpoints still invoke the existing Python conversion tool. Model conversion and the surrounding Python / .NET probe utilities have not migrated. The .NET build remains supported:
 
 ```bash
 dotnet build SolTTS.sln -c Release
@@ -116,6 +151,7 @@ Self-contained publish scripts are provided for each platform:
 - **GPU vocoder plugin**: Windows builds bundle `SolTTS.Core/third_party/onnxruntime_ggml.dll`. For Linux/macOS or custom paths, see [SolTTS.Core/third_party/README.md](SolTTS.Core/third_party/README.md).
 - **Optional Rust audio library**: Build `native/sol_audio` with Cargo if you want `UseNativeAudio: true`. See [native/sol_audio/README.md](native/sol_audio/README.md).
 - **Docker**: A multi-stage `Dockerfile` is included at the repository root (expects a `resources-minimal/` directory in the build context and exposes port `5000`).
+- **Migration status**: Rust inference, CLI, and server are integrated in the Cargo workspace. The .NET implementation remains in the repository while compatibility work continues; model conversion and research / benchmark tools remain outside the Rust migration.
 
 ## Performance
 
@@ -123,20 +159,23 @@ Measured medians on a Ryzen 5 5500 (6C/12T) + Radeon RX 5500 XT with parallel se
 
 | Workload | Median |
 |---|---|
-| Single short sentence (~4 s audio) | ~2.0 s |
+| Single short sentence (~4 s audio, .NET baseline) | ~2.0 s |
 | 3 sentences, non-streaming | ~2.4 s |
 | Streaming time to first audio (TTFB) | ~0.55–0.59 s |
 | Cold-start model load | ~7 s |
 
 Detailed benchmarks, decoder profiling, and investigated trade-offs are documented in [docs/PERFORMANCE.md](docs/PERFORMANCE.md) and [docs/DECODER_BASELINE.md](docs/DECODER_BASELINE.md).
 
+For the Rust runtime on the same machine, the loop decoder brought a short-sentence CPU synthesis from roughly 1.5 s to 0.7-0.9 s in warm runs; adding the Vulkan vocoder brought the loop configuration to roughly 0.6-1.0 s. These are separate stochastic samples, not a fixed-input audio comparison.
+
 ## Repository Layout
 
 ```text
-SolTTS.Core/          V1 inference engine, G2P/BERT frontend, emotion controller, SDK
-SolTTS.Web/           ASP.NET Core HTTP server, Scalar OpenAPI UI, and WebUI frontend
-SolTTS.CLI/           Command-line and interactive synthesis client
+SolTTS.Core/          .NET V1 inference engine, G2P/BERT frontend, emotion controller, SDK
+SolTTS.Web/           .NET HTTP server and the WebUI assets hosted by both servers
+SolTTS.CLI/           .NET command-line and interactive synthesis client
 SolTTS.Tests/         Unit tests (G2P, tone sandhi, emotion control, native audio)
+crates/               Integrated Rust workspace: contracts, frontend, audio, runtime, server, CLI
 native/sol_audio/     Optional Rust cdylib for real-time audio ring buffer and DSP primitives
 tools/                Model conversion scripts, emotion vector extraction, and benchmark harnesses
 docs/                 Technical documentation and benchmark reports
