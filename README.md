@@ -38,8 +38,6 @@ SolTTS is a self-hosted text-to-speech engine that runs converted GPT-SoVITS v2P
 - **Hybrid GPU acceleration**: Vulkan/Metal vocoder via onnxruntime-ggml with CPU fallback
 - **Built-in tooling**: WebUI, voice manager, model converter, OpenAPI/Scalar docs
 
-> V1 (ONNX) inference only; legacy V2 markers are ignored.
-
 ## Quick Start
 
 **Windows**: download from [Releases](https://github.com/YRwuhu/SolTTS/releases), extract, run `.\sol-server.exe`, then open <http://localhost:5000>.
