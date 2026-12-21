@@ -4,221 +4,94 @@
   <img src="images/banner.png" alt="SolTTS" width="640">
 </p>
 
-[English](README.md) | 简体中文
+English | [简体中文](README_zh.md)
 
-SolTTS 是一个本地语音合成（TTS）引擎，现有 .NET 10 实现之外也已集成 Rust workspace。两者均可直接运行转换后的 GPT-SoVITS v2ProPlus ONNX 模型，推理阶段不依赖 Python。Rust workspace 包含推理 runtime、HTTP server、CLI、公共契约、多语种前端和音频支持；.NET SDK 与应用仍保留作为兼容参考。
+SolTTS 是一个自托管文本转语音引擎，可原生运行转换后的 GPT-SoVITS v2ProPlus ONNX 模型（无需 Python 运行时）。它作为 .NET 10 实现发布，并集成 Rust 工作区（运行时、HTTP 服务器、CLI、前端、音频支持）。
 
-## 界面展示
+## 界面
 
 <p align="center">
-  <img src="images/webui_dark_theme.png" alt="SolTTS WebUI 仪表盘（深色）" width="720">
+  <img src="images/webui_dark_theme.png" alt="SolTTS WebUI — 仪表盘（深色主题）" width="720">
 </p>
 
 <p align="center">
-  <img src="images/synthesis_lab_dark_theme.png" alt="SolTTS WebUI 合成实验室" width="720">
+  <img src="images/synthesis_lab_dark_theme.png" alt="SolTTS WebUI — 合成实验室" width="720">
 </p>
 
 <table>
   <tr>
     <td><img src="images/webui_light_theme.png" alt="浅色主题仪表盘" width="360"></td>
-    <td><img src="images/voice_manager_dark_theme.png" alt="音色库" width="360"></td>
+    <td><img src="images/voice_manager_dark_theme.png" alt="声音库" width="360"></td>
   </tr>
   <tr>
     <td><img src="images/control_center_dark_theme.png" alt="控制中心" width="360"></td>
-    <td><img src="images/model_converter_dark_theme.png" alt="模型转换" width="360"></td>
+    <td><img src="images/model_converter_dark_theme.png" alt="模型转换器" width="360"></td>
   </tr>
 </table>
 
-WebUI 内置 SolTTS 应用图标（favicon、PWA manifest 与 Windows 可执行文件图标）、深浅色主题以及中英文切换。
+## 能力
 
-## 功能特性
-
-- **音色克隆**：通过一段简短的参考音频及其对应文本，克隆指定音色。
-- **低延迟流式合成**：支持通过 HTTP（`audio/pcm`，32 kHz 单声道 `f32le`）或本地播放器流式输出音频。
-- **多语种混读**：支持中英、中日混合文本的 G2P 处理与连读。
-- **情感控制**：基于说话人嵌入空间方向向量（`τ`）的 19 类情感引导，无需准备对应情绪的参考音频，支持加权混合（如 `happy:0.6,shy:0.4`）与可选语速联动。详见 [docs/EMOTION_CONTROL.md](docs/EMOTION_CONTROL.md)。
-- **混合 GPU 加速**：通过 [onnxruntime-ggml](https://github.com/thewh1teagle/onnxruntime-ggml) 将 VITS 声码器卸载至 GPU（Windows/Linux 走 Vulkan，macOS 走 Metal），不可用时自动回退 CPU。
-- **开箱即用的工具链**：内置 WebUI（合成实验室、音色与参考音频管理、参数配置、GPT-SoVITS v2ProPlus 模型转换）以及 Scalar OpenAPI 接口文档。
-
-> 当前仅提供 V1（ONNX）推理。旧配置中的 V2 标记会被忽略；macOS 同样使用 V1。
+- **声音克隆**：基于短参考音频和转写文本进行克隆
+- **低延迟流式输出**：通过 HTTP（`audio/pcm`，32 kHz `f32le`）和本地播放实现
+- **混合语言 G2P**：支持中英、中日语码转换
+- **情感引导**：19 标签控制，支持加权混合（例如 `happy:0.6,shy:0.4`）——参见 [docs/EMOTION_CONTROL.md](docs/EMOTION_CONTROL.md)
+- **混合 GPU 加速**：通过 onnxruntime-ggml 使用 Vulkan/Metal 声码器，并支持 CPU 回退
+- **内置工具**：WebUI、声音管理器、模型转换器、OpenAPI/Scalar 文档
 
 ## 快速开始
 
-### Windows 预编译包
+**Windows**：从 [Releases](https://github.com/YRwuhu/SolTTS/releases) 下载，解压，运行 `.\sol-server.exe`，然后打开 <http://localhost:5000>。
 
-可在 [Releases](https://github.com/YRwuhu/SolTTS/releases) 下载自包含的 Windows 整合包，无需预先安装 .NET 运行时。
-
-1. 解压压缩包，保持 `resources/` 目录与可执行文件位于同一目录。
-2. 启动服务：
-
-```powershell
-.\sol-server.exe
-```
-
-3. 浏览器访问 <http://localhost:5000> 使用 WebUI，交互式 API 文档位于 <http://localhost:5000/scalar>。
-
-### 命令行（CLI）
-
-Rust CLI 可按下方“从源码构建”中的命令构建和运行。
-
+**CLI**：
 ```bash
-# 合成并保存为 WAV 文件
 sol-cli.exe -O out.wav -- "今天天气真好。"
-
-# 直接流式播放到默认音频设备
 sol-cli.exe -s -- "今天天气真好。"
-
-# 指定情感或加权混合（同时支持英文 ID、中文名和兼容别名）
-sol-cli.exe -e happy -a 0.35 -O happy.wav -- "今天天气真好呀。"
 sol-cli.exe -e "happy:0.6,shy:0.4" -a 0.35 -O blend.wav -- "能和你一起走真开心。"
 ```
 
-不传文本参数直接运行 `sol-cli.exe` 会进入交互模式，可通过 `/avatar`、`/ref`、`/emotion happy 0.3`、`/langs zh,en`、`/stream` 等命令动态切换参数。完整参数见 `sol-cli.exe --help`。
-
-### HTTP API
-
-所有接口位于 `/api/tts` 下，完整字段定义可访问 `/scalar` 查看。
-
+**HTTP API**（文档位于 `/scalar`）：
 ```bash
-# 整句合成（返回 audio/wav）
 curl -X POST http://localhost:5000/api/tts/predict \
   -H "Content-Type: application/json" \
   -d '{"text":"今天天气真好。","emotionId":"happy","emotionAlpha":0.3}' \
   -o out.wav
-
-# 情感加权混合
-curl -X POST http://localhost:5000/api/tts/predict \
-  -H "Content-Type: application/json" \
-  -d '{"text":"才、才不是特意等你的呢！","emotionId":"angry:0.4,shy:0.6","emotionAlpha":0.35}' \
-  -o blend.wav
-
-# 流式合成（返回 32 kHz 单声道 float32 PCM，可直接交由 ffplay 播放）
-ffplay -f f32le -ar 32000 -ac 1 \
-  "http://localhost:5000/api/tts/predict-stream?text=今天天气真好&emotionId=happy&emotionAlpha=0.3"
-
-# 查询当前已加载的 19 类情感及可用状态
-curl http://localhost:5000/api/tts/emotions
 ```
 
-浏览器端如需通过 JSON 请求体发起流式合成，可使用两段式会话接口：`POST /api/tts/stream/create` 创建会话，再通过 `GET /api/tts/stream/{sessionId}` 拉取音频流。
+## 配置
 
-## 配置说明
-
-运行参数由 `config.yaml` 控制（模板见 [`config.template.yaml`](config.template.yaml)），启动 `sol-server` 或 `sol-cli` 时均可通过 `-c <路径>` 指定配置文件。
-
-常用配置项：
-
-| 配置项 | 默认值 | 说明 |
-|---|---|---|
-| `ResourcesDir` | `./resources` | 模型、G2P 词典、音色参考音频及情感向量的根目录 |
-| `DefaultAvatarId` | `atri` | 请求未指定 `avatarId` 时使用的默认音色 |
-| `UseVocoderGgml` | `true` | 通过 `onnxruntime_ggml` 将 `vits.onnx` 放到 GPU 运行，不可用时自动回退 CPU |
-| `UseNativeKvLayout` | `true` | 优先加载原生 KV 布局解码器（`*_kvlayout.onnx`） |
-| `UseStageDecoderLoopModel` | `true` | 优先使用 loop 融合解码器，减少逐 token 的 ONNX 调度；模型缺失时会回退 |
-| `ParallelSentenceDegree` | `3` | 非流式多句合成的最大并行解码句数（设为 `1` 关闭） |
-| `VocoderRetriggerFactor` | `4.0` | 流式声码器重触发阈值增长因子（`1.2`–`4.0`），越高越能减少重复计算 |
-| `UseEmotionControl` | `true` | 启用情感向量注入（配合 `EmotionVectorPath`、`EmotionAlpha`、`UseEmotionProsodyPresets`） |
-| `UseNativeAudio` | `false` | 启用可选的 Rust `sol_audio` 库处理 CLI 实时播放环形缓冲与 DSP |
-| `G2P.Languages` | `["zh", "ja"]` | 启用的语种组合（从 `zh`、`en`、`ja` 中任选两种） |
-
-完整配置项和调优注释见 [`config.template.yaml`](config.template.yaml)。
+行为由 `config.yaml` 控制（来自 [`config.template.yaml`](config.template.yaml)）。关键选项：`ResourcesDir`、`DefaultAvatarId`、`UseVocoderGgml`、`ParallelSentenceDegree`、`UseEmotionControl`、`G2P.Languages`。
 
 ## 从源码构建
 
-Rust workspace 使用 `rust-toolchain.toml` 指定的 nightly 工具链（Rust 1.92 或更新版本）。在仓库根目录构建并验证全部六个 crate：
+需要 `rust-toolchain.toml` 中指定的 nightly 工具链（Rust 1.92+）。`resources/` 下的模型/资源不受 Git 跟踪。
 
 ```bash
-cargo fmt --all -- --check
-cargo check --workspace
-cargo test --workspace
 cargo build --release --workspace
-```
-
-从仓库根目录运行 Rust server 和 CLI：
-
-```bash
 cargo run --release -p soltts-server -- --config config.yaml
-cargo run --release -p soltts-cli -- --config config.yaml -O out.wav -- "今天天气真好。"
-```
-
-server 在能找到 `SolTTS.Web/wwwroot` 时会托管现有 WebUI。Rust runtime 需要 `resources/` 下的 V1 ONNX 模型和共享资源；这些大文件未纳入 Git。本次迁移验证所在的工作树包含本地模型，因此 CPU 合成和流式测试实际运行了；缺少这些资源的 checkout 无法加载 runtime。
-
-在包含本地模型和 ONNX Runtime DLL 的 Windows x64 工作树中，可运行 `.\pack-rust.ps1` 生成独立的 `releases/SolTTS-Rust-20261220/` 整合目录，其中包含一键启动脚本和现有 WebUI。包内音色是测试资源，整合包本身不绑定具体音色。
-
-Rust 解码器会优先使用 `t2s_stage_decoder_loop_kvlayout.onnx`。若已有 native-KV 解码器，可用以下命令重新生成：
-
-```bash
-python tools/converter/stage_decoder_loop.py --input resources/models_v1/<voice>/t2s_stage_decoder_kvlayout.onnx --output resources/models_v1/<voice>/t2s_stage_decoder_loop_kvlayout.onnx
-```
-
-如需启用本地音频播放后端：
-
-```bash
-cargo run --release -p soltts-cli --features playback -- -s -- "今天天气真好。"
-```
-
-Rust HTTP converter 接口仍调用现有 Python 转换工具；模型转换及相关 Python/.NET 探针工具尚未迁移。.NET 构建仍受支持：
-
-```bash
 dotnet build SolTTS.sln -c Release
 ```
 
-仓库提供了各平台的自包含发布脚本：
+发布脚本：`./publish.ps1`、`./publish-linux.sh`、`./publish-mac.sh`。
 
-```bash
-./publish.ps1        # Windows (win-x64 -> publish/)
-./publish-linux.sh   # Linux (linux-x64 -> publish-linux/)
-./publish-mac.sh     # macOS (自动识别 arm64/x64 -> publish-mac-<arch>/)
-```
-
-### 附加组件说明
-
-- **模型资源**：ONNX 权重文件不纳入 Git 跟踪。可从 Release 压缩包复制 `resources/`，或通过 WebUI 的模型转换功能从 GPT-SoVITS v2ProPlus 权重（`.ckpt` / `.pth`）自行转换。
-- **模型转换环境（Linux / macOS）**：仅在使用模型转换器时需要 Python。运行一次 `./init-env.sh`（Linux）或 `./init-env-mac.sh`（macOS）即可创建 `tools/converter/.venv`。
-- **GPU 声码器插件**：Windows 构建默认携带 `SolTTS.Core/third_party/onnxruntime_ggml.dll`；Linux/macOS 下载方式和环境变量配置见 [SolTTS.Core/third_party/README.md](SolTTS.Core/third_party/README.md)。
-- **可选 Rust 音频库**：如需开启 `UseNativeAudio: true`，需先用 Cargo 编译 `native/sol_audio`，见 [native/sol_audio/README.md](native/sol_audio/README.md)。
-- **Docker**：根目录提供多阶段构建的 `Dockerfile`（构建上下文需包含 `resources-minimal/`，默认暴露 `5000` 端口）。
-- **迁移状态**：Rust 推理、CLI 和 server 已接入 Cargo workspace。.NET 实现继续保留，兼容工作仍在进行；模型转换以及研究/基准工具尚未迁移到 Rust。
-
-## 性能数据
-
-以下为 Ryzen 5 5500（6C/12T）+ Radeon RX 5500 XT 上开启并行句解码、原生 KV 布局与 Vulkan GPU 声码器后的实测中位数：
-
-| 场景 | 中位数耗时 |
-|---|---|
-| 单条短句（约 4 秒音频，.NET 基线） | ~2.0 s |
-| 三句连续文本（非流式） | ~2.4 s |
-| 流式首包出声延迟（TTFB） | ~0.55–0.59 s |
-| 冷启动模型加载 | ~7 s |
-
-完整的优化记录、解码器瓶颈分析与对照实验见 [docs/PERFORMANCE.md](docs/PERFORMANCE.md) 和 [docs/DECODER_BASELINE.md](docs/DECODER_BASELINE.md)。
-
-Rust runtime 在这台机器上 warm-up 后的短句实测：loop 解码器把 CPU 合成从约 1.5 秒降到 0.7–0.9 秒；再启用 Vulkan 声码器后，loop 配置约 0.6–1.0 秒。各组是独立随机采样，不是固定输入的逐位音频对照。
-
-## 目录结构
+## 仓库布局
 
 ```text
-SolTTS.Core/          .NET V1 推理引擎、G2P/BERT 前端、情感控制与 SDK
-SolTTS.Web/           .NET 服务端和两个 server 共用的 WebUI 静态文件
-SolTTS.CLI/           .NET 命令行与交互式合成客户端
-SolTTS.Tests/         单元测试（G2P、变调、情感控制、Native Audio）
-crates/               已集成 Rust workspace：契约、前端、音频、runtime、server、CLI
-native/sol_audio/     可选 Rust 动态库，提供实时音频环形缓冲与 DSP 原语
-tools/                模型转换脚本、情感向量提取工具与性能基准工具
-docs/                 技术文档与性能/实验报告
+SolTTS.Core/   .NET V1 推理引擎、G2P/BERT 前端、情感控制器、SDK
+SolTTS.Web/    .NET HTTP 服务器和共享 WebUI 资源
+SolTTS.CLI/    .NET CLI 和交互式客户端
+crates/        Rust 工作区：契约、前端、音频、运行时、服务器、CLI
+native/        可选 Rust 音频原语（sol_audio）
+tools/         模型转换、情感提取、基准测试
+docs/          技术文档
 ```
 
-## 相关文档
+## 文档
 
-- [docs/EMOTION_CONTROL.md](docs/EMOTION_CONTROL.md) — 情感控制原理、19 类标签说明、混合与去相关、向量提取流程
-- [docs/PERFORMANCE.md](docs/PERFORMANCE.md) — 性能基准汇总、已落地优化与未采纳方案记录
-- [docs/DECODER_BASELINE.md](docs/DECODER_BASELINE.md) — V1 语义解码器算子剖析、KV 布局重写与 CPU/GPU 对比
-- [docs/GPU_TRACK_PLAN.md](docs/GPU_TRACK_PLAN.md) — 解码器 GPU 常驻与多 Token 验证方案的可行性分析与分阶段设计
-- [docs/ATRI_EMOTION_REPORT.md](docs/ATRI_EMOTION_REPORT.md) — ATRI 语料标注与 19 类情感方向向量评估报告
-- [native/sol_audio/README.md](native/sol_audio/README.md) — Rust 实时音频原语库构建与启用说明
+- [docs/EMOTION_CONTROL.md](docs/EMOTION_CONTROL.md) — 情感引导与混合
+- [docs/PERFORMANCE.md](docs/PERFORMANCE.md) — 基准测试与优化
+- [docs/DECODER_BASELINE.md](docs/DECODER_BASELINE.md) — 解码器性能分析与 KV 布局重写
+- [docs/GPU_TRACK_PLAN.md](docs/GPU_TRACK_PLAN.md) — GPU 解码器卸载设计
 
 ## 许可证与致谢
 
-本项目基于 [MIT License](LICENSE) 开源。原始代码版权归 © 2026 Blackwood416，Fork 修改部分版权归 © 2026 YRwuhu。
-
-SolTTS Fork 自 [AstraTTS](https://github.com/Blackwood416/AstraTTS)，架构与算法参考了 [Genie-TTS](https://github.com/High-Logic/Genie-TTS) 与 [GPT-SoVITS](https://github.com/RVC-Boss/GPT-SoVITS)。
+[MIT 许可证](LICENSE)。原始作品 © 2026 Blackwood416；分支修改 © 2026 YRwuhu。本项为 [AstraTTS](https://github.com/Blackwood416/AstraTTS) 的分支，并借鉴了 [Genie-TTS](https://github.com/High-Logic/Genie-TTS) 和 [GPT-SoVITS](https://github.com/RVC-Boss/GPT-SoVITS)。
