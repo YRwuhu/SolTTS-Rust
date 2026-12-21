@@ -29,3 +29,6 @@ playback = ["soltts-audio/cpal-backend"]
 
 [dev-dependencies]
 async-trait = "0.1"
+
+[build-dependencies]
+embed-resource = "3.0"

@@ -141,6 +141,9 @@ venv/
 # ggml plugin EP binary (56 MB; see SolTTS.Core/third_party/README.md)
 SolTTS.Core/third_party/*.dll
 
+# Rust workspace build output (Cargo target directory)
+/target/
+
 # Rust native audio crate build output (see native/sol_audio/README.md)
 native/sol_audio/target/
 

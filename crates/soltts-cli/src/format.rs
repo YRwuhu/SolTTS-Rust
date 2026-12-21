@@ -12,11 +12,17 @@ pub const BANNER_VERSION: &str = env!("CARGO_PKG_VERSION");
 /// and the `NO_COLOR` environment variable is unset; Windows console UTF-8
 /// output is enabled separately in `main`.
 pub fn print_banner() {
+    let blue = style_ansi("\x1b[94m");
     let cyan = style_ansi("\x1b[36m");
+    let dim = style_ansi("\x1b[2m");
     let reset = style_ansi("\x1b[0m");
-    println!("{cyan}========================================{reset}");
-    println!("{cyan}       SolTTS CLI Tool v{BANNER_VERSION:<7}{reset}");
-    println!("{cyan}========================================{reset}");
+    println!("{blue} ____        _     _____ _____ ____ {reset}");
+    println!("{blue}/ ___|  ___ | |   |_   _|_   _/ ___|{reset}");
+    println!("{blue}\\___ \\ / _ \\| |     | |   | | \\___ \\{reset}");
+    println!("{blue} ___) | (_) | |     | |   | |  ___) {reset}");
+    println!("{blue}|____/ \\___/|_|     |_|   |_| |____/{reset}");
+    println!("{cyan}  Local Voice. Your Expression.  {dim}v{BANNER_VERSION}{reset}");
+    println!("{cyan}  ----------------------------------------{reset}");
 }
 
 fn style_ansi(code: &'static str) -> &'static str {

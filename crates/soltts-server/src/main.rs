@@ -222,7 +222,7 @@ async fn main() {
         "WebUI static root"
     );
 
-    let options = ServerOptions::from_config_path(config_path, web_root);
+    let options = ServerOptions::from_config_path(config_path, web_root.clone());
     let factory: Arc<dyn EngineFactory> = Arc::new(RuntimeEngineFactory);
     let (state, router) = match build_app(options, config, factory).await {
         Ok(pair) => pair,
@@ -273,9 +273,29 @@ async fn main() {
     };
 
     tracing::info!(%addr, "SolTTS server starting");
+    print_ready_banner(&addr, web_root.as_deref());
     if let Err(err) = soltts_server::serve(listener, router, shutdown_signal).await {
         eprintln!("error: server exited with error: {err}");
         std::process::exit(1);
     }
     tracing::info!("SolTTS server stopped");
+}
+
+/// Print a compact ready banner with the WebUI and API endpoints. The same
+/// text is printed regardless of the configured log format so operators see
+/// the URL they need to open.
+fn print_ready_banner(addr: &std::net::SocketAddr, web_root: Option<&std::path::Path>) {
+    let base = format!("http://{addr}");
+    println!();
+    println!("  SolTTS v{} is ready", env!("CARGO_PKG_VERSION"));
+    println!("  WebUI:    {base}/");
+    println!("  API:      {base}/api/tts");
+    println!(
+        "  Web root: {}",
+        web_root
+            .map(|p| p.display().to_string())
+            .unwrap_or_else(|| "<none>".to_string())
+    );
+    println!("  Press Ctrl+C to stop.");
+    println!();
 }
